@@ -290,15 +290,21 @@ func (s *Service) compileRevisions(portal *bridgev2.Portal, intent bridgev2.Matr
 	if len(msg.Revisions) == 0 {
 		return
 	}
-	textPart := msg.Parts[len(msg.Parts)-1]
-	versions := append(msg.Revisions[1:], ImportedRevision{Timestamp: msg.Timestamp, Content: textPart.Content})
+	versions := append(msg.Revisions[1:], ImportedRevision{Timestamp: msg.Timestamp, Content: msg.Parts[len(msg.Parts)-1].Content})
+	// The network's form of the message, on whichever part the connector put it, describes the current version.
+	var native any
+	for _, part := range msg.Parts {
+		if n, ok := part.Extra[localmx.NativeKey]; ok {
+			native = n
+			break
+		}
+	}
 	for i, v := range versions {
 		content := *v.Content
 		content.RelatesTo = nil
 		content.SetEdit(textEvent)
 		var raw map[string]any
-		if native, ok := textPart.Extra[localmx.NativeKey]; ok && i == len(versions)-1 {
-			// The current version is what the network's form of the message describes.
+		if native != nil && i == len(versions)-1 {
 			raw = map[string]any{localmx.NativeKey: native}
 		}
 		out.add(&event.Event{
