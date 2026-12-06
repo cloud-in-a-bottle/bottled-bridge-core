@@ -290,14 +290,20 @@ func (s *Service) compileRevisions(portal *bridgev2.Portal, intent bridgev2.Matr
 	if len(msg.Revisions) == 0 {
 		return
 	}
-	versions := append(msg.Revisions[1:], ImportedRevision{Timestamp: msg.Timestamp, Content: msg.Parts[len(msg.Parts)-1].Content})
-	for _, v := range versions {
+	textPart := msg.Parts[len(msg.Parts)-1]
+	versions := append(msg.Revisions[1:], ImportedRevision{Timestamp: msg.Timestamp, Content: textPart.Content})
+	for i, v := range versions {
 		content := *v.Content
 		content.RelatesTo = nil
 		content.SetEdit(textEvent)
+		var raw map[string]any
+		if native, ok := textPart.Extra[localmx.NativeKey]; ok && i == len(versions)-1 {
+			// The current version is what the network's form of the message describes.
+			raw = map[string]any{localmx.NativeKey: native}
+		}
 		out.add(&event.Event{
 			Sender: intent.GetMXID(), Type: event.EventMessage, Timestamp: v.Timestamp.UnixMilli(),
-			ID: localmx.RandomEventID(), RoomID: portal.MXID, Content: event.Content{Parsed: &content},
+			ID: localmx.RandomEventID(), RoomID: portal.MXID, Content: event.Content{Parsed: &content, Raw: raw},
 		}, nil)
 	}
 }
