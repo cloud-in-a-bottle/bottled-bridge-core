@@ -51,11 +51,15 @@ func (c *Connector) applyTimelineEvent(ctx context.Context, tx *store.Tx, te tim
 			return fmt.Errorf("failed to parse content: %w", err)
 		}
 	}
+	native, err := takeNative(te.content)
+	if err != nil {
+		return err
+	}
 	raw, err := json.Marshal(te.content)
 	if err != nil {
 		return err
 	}
-	if err = tx.PutRawEvent(string(te.roomID), string(te.eventID), te.evtType.Type, string(te.sender), te.ts, string(raw)); err != nil {
+	if err = tx.PutRawEvent(string(te.roomID), string(te.eventID), te.evtType.Type, string(te.sender), te.ts, string(raw), native); err != nil {
 		return err
 	}
 	conversationID, _, err := tx.ConversationByRoom(string(te.roomID))
@@ -85,7 +89,7 @@ func (c *Connector) applyTimelineEvent(ctx context.Context, tx *store.Tx, te tim
 				newContent = msg
 			}
 			err = tx.EditPart(
-				string(target), plainBody(newContent.Body, newContent.Format, newContent.FormattedBody),
+				string(target), string(te.eventID), plainBody(newContent.Body, newContent.Format, newContent.FormattedBody),
 				newContent.FormattedBody, te.ts,
 			)
 			if errors.Is(err, store.ErrNotFound) {

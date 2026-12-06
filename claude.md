@@ -10,3 +10,7 @@
   bump it here first, then bump the apps to the new core. go can't enforce the match (a connector asking for a newer
   mautrix silently wins), so keep the apps' connectors on releases made against the core's mautrix.
 - nothing network-specific in the core: that belongs in the app.
+- never lose original data without a good reason. keep every event in its original form (the network's own, when the
+  app's connector supplies it under `localmx.NativeKey`, and always the Matrix event the connector produced, in
+  `raw_events`), and treat converted columns (`body`, `caption`, ...) as caches that can be rebuilt from those, not as
+  the only copy. a conversion that drops something is fine in a derived column, never in what's kept.

@@ -61,3 +61,38 @@ func TestNewDatabaseStartsAtLatestVersion(t *testing.T) {
 		t.Fatalf("schema version %q, %v", version, err)
 	}
 }
+
+// A database from before the network's own forms were kept gets their columns.
+func TestMigratesToNativeEvents(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "main.db")
+	st, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		"DROP INDEX raw_events_event", "ALTER TABLE raw_events DROP COLUMN native_type",
+		"ALTER TABLE raw_events DROP COLUMN native", "ALTER TABLE message_edits DROP COLUMN event_id",
+		"UPDATE kv SET value = '4' WHERE key = '" + schemaVersionKey + "'",
+	} {
+		if _, err = st.db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	_ = st.Close()
+
+	if st, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	for _, c := range [][2]string{{"raw_events", "native_type"}, {"raw_events", "native"}, {"message_edits", "event_id"}} {
+		var exists bool
+		err = st.db.QueryRow("SELECT EXISTS (SELECT 1 FROM pragma_table_info(?) WHERE name = ?)", c[0], c[1]).Scan(&exists)
+		if err != nil || !exists {
+			t.Fatalf("%s.%s missing after migration: %v", c[0], c[1], err)
+		}
+	}
+	var index bool
+	if err = st.db.QueryRow("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'raw_events_event')").Scan(&index); err != nil || !index {
+		t.Fatalf("raw_events_event missing after migration: %v", err)
+	}
+}

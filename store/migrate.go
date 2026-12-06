@@ -21,6 +21,11 @@ var migrations = []func(tx *sql.Tx) error{
 	addColumn("messages", "quiet", "INTEGER NOT NULL DEFAULT 0"),
 	// 4: each message's own disappearing-messages timer.
 	addColumn("messages", "disappear_timer_ms", "INTEGER NOT NULL DEFAULT 0"),
+	// 5-8: the network's own form of each event, and which edit replaced each earlier version of a message.
+	addColumn("raw_events", "native_type", "TEXT"),
+	addColumn("raw_events", "native", "TEXT"),
+	execMigration("CREATE INDEX IF NOT EXISTS raw_events_event ON raw_events (event_id)"),
+	addColumn("message_edits", "event_id", "TEXT"),
 }
 
 func execMigration(query string) func(tx *sql.Tx) error {

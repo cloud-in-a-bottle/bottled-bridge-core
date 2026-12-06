@@ -311,7 +311,7 @@ func (s *Service) Edit(ctx context.Context, messageID int64, body string) error 
 		return err
 	}
 	return s.applyLocally(ctx, func(tx *store.Tx) error {
-		return tx.EditPart(target.TextEventID, body, "", evt.Timestamp)
+		return tx.EditPart(target.TextEventID, string(evt.ID), body, "", evt.Timestamp)
 	})
 }
 

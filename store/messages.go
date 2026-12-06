@@ -191,9 +191,9 @@ func (tx *Tx) PartByEvent(eventID string) (PartRef, error) {
 	return ref, err
 }
 
-// EditPart replaces the text of a part: the message body for a text part, or the caption for a media part. The
-// replaced text is kept in message_edits.
-func (tx *Tx) EditPart(targetEventID, body, formattedBody string, editedAt int64) error {
+// EditPart replaces the text of a part with that of the edit event editEventID: the message body for a text part, or
+// the caption for a media part. The replaced text is kept in message_edits.
+func (tx *Tx) EditPart(targetEventID, editEventID, body, formattedBody string, editedAt int64) error {
 	ref, err := tx.PartByEvent(targetEventID)
 	if err != nil {
 		return err
@@ -202,9 +202,9 @@ func (tx *Tx) EditPart(targetEventID, body, formattedBody string, editedAt int64
 		_, err = tx.exec("UPDATE attachments SET caption = ? WHERE id = ?", nullString(body), ref.AttachmentID)
 	} else {
 		_, err = tx.exec(
-			`INSERT INTO message_edits (message_id, revision, body, edited_at)
-			SELECT id, (SELECT count(*) FROM message_edits WHERE message_id = ?), body, ? FROM messages WHERE id = ?`,
-			ref.MessageID, editedAt, ref.MessageID,
+			`INSERT INTO message_edits (message_id, revision, body, edited_at, event_id)
+			SELECT id, (SELECT count(*) FROM message_edits WHERE message_id = ?), body, ?, ? FROM messages WHERE id = ?`,
+			ref.MessageID, editedAt, nullString(editEventID), ref.MessageID,
 		)
 		if err == nil {
 			_, err = tx.exec(
@@ -387,10 +387,22 @@ func (tx *Tx) PutUpdate(conversationID, authorID int64, eventID string, at int64
 	return err
 }
 
-func (tx *Tx) PutRawEvent(roomID, eventID, eventType, sender string, ts int64, content string) error {
+// Native is an event as the network itself sent it, before the connector converted it: Content is JSON, in a form
+// the app names with Type (eg "signal-cli/envelope").
+type Native struct {
+	Type    string
+	Content string
+}
+
+// PutRawEvent keeps an event as the bridge delivered it, with the network's own form of it if there is one.
+func (tx *Tx) PutRawEvent(roomID, eventID, eventType, sender string, ts int64, content string, native *Native) error {
+	var nativeType, nativeContent sql.NullString
+	if native != nil {
+		nativeType, nativeContent = nullString(native.Type), nullString(native.Content)
+	}
 	_, err := tx.exec(
-		"INSERT INTO raw_events (room_id, event_id, type, sender, ts, content) VALUES (?, ?, ?, ?, ?, ?)",
-		roomID, eventID, eventType, sender, ts, content,
+		"INSERT INTO raw_events (room_id, event_id, type, sender, ts, content, native_type, native) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		roomID, eventID, eventType, sender, ts, content, nativeType, nativeContent,
 	)
 	return err
 }

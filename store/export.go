@@ -178,6 +178,9 @@ type ExportMessage struct {
 	Quiet            bool
 	Status           string
 	Source           Source
+	// What the network sent for its current content (its latest edit, if it was edited), if the connector supplied
+	// it: the original that Body and FormattedBody were converted from.
+	Native *Native
 	// Earlier versions, oldest first.
 	Edits       []ExportEdit
 	Attachments []ExportAttachment
@@ -278,6 +281,34 @@ func (s *Store) exportPage(ctx context.Context, after Position) ([]ExportMessage
 		}
 		m := &page[index[messageID]]
 		m.Attachments = append(m.Attachments, a)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	// Each message's first part with a native form, then (overriding it) the edit that set its current text: a later
+	// edit without one leaves the message without one, rather than with a stale original.
+	err = s.eachRow(ctx, `
+		SELECT message_id, native_type, native FROM (
+			SELECT p.message_id, -1 AS revision, p.rowid AS ord, n.native_type, n.native
+			FROM message_parts p JOIN raw_events n ON n.event_id = p.event_id AND n.native IS NOT NULL
+			WHERE p.message_id IN (`+inList+`)
+			UNION ALL
+			SELECT e.message_id, e.revision, 0, n.native_type, n.native
+			FROM message_edits e LEFT JOIN raw_events n ON n.event_id = e.event_id
+			WHERE e.message_id IN (`+inList+`) AND e.revision = (SELECT max(revision) FROM message_edits WHERE message_id = e.message_id)
+		) ORDER BY message_id, revision, ord DESC`, func(rows *sql.Rows) error {
+		var messageID int64
+		var nativeType, native sql.NullString
+		if err := rows.Scan(&messageID, &nativeType, &native); err != nil {
+			return err
+		}
+		m := &page[index[messageID]]
+		if native.Valid {
+			m.Native = &Native{Type: nativeType.String, Content: native.String}
+		} else {
+			m.Native = nil
+		}
 		return nil
 	})
 	if err != nil {
