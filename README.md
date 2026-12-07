@@ -20,7 +20,8 @@ module replaces the second half:
   or again after a restart) is stored once.
 - `store/` is the message store (`schema.sql`, with ordered migrations in `migrate.go`): people, conversations,
   messages (with their parts, edits, reactions and read receipts), attachments, full-text search, and a raw copy of
-  every event as the bridge delivered it. It also has the helpers an importer of exported history needs (matching
+  every event as the bridge delivered it, with what the network itself sent when the app's connector attaches that
+  (under `localmx.NativeKey`, in a part's `Extra`). It also has the helpers an importer of exported history needs (matching
   chats, people known only by name, deduplication), and reads everything back (`Export*`) for an app that writes
   the history out in its network's own backup format.
 - `bridge/` sets up the bridge around the app's connector (`bridge.Options`; `DefaultConfig` is deliberately

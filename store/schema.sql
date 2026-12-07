@@ -101,12 +101,14 @@ CREATE TABLE IF NOT EXISTS message_parts (
 );
 CREATE INDEX IF NOT EXISTS message_parts_message ON message_parts (message_id);
 
--- Earlier versions of edited messages. edited_at is when that version was replaced.
+-- Earlier versions of edited messages. edited_at is when that version was replaced, and event_id the edit that
+-- replaced it (null for edits made before this was recorded).
 CREATE TABLE IF NOT EXISTS message_edits (
     message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
     revision INTEGER NOT NULL,
     body TEXT,
     edited_at INTEGER NOT NULL,
+    event_id TEXT,
     PRIMARY KEY (message_id, revision)
 );
 
@@ -149,7 +151,9 @@ CREATE TABLE IF NOT EXISTS attachments (
 );
 CREATE INDEX IF NOT EXISTS attachments_sha ON attachments (file_sha256);
 
--- Every timeline event as the bridge delivered it, for reprocessing if the conversion above turns out lossy.
+-- Every timeline event as the bridge delivered it, for reprocessing if the conversion above turns out lossy. native
+-- is what the network itself sent, when the app's connector supplies it (JSON, of the app-defined native_type): the
+-- original, which the Matrix event in content was converted from.
 CREATE TABLE IF NOT EXISTS raw_events (
     id INTEGER PRIMARY KEY,
     room_id TEXT NOT NULL,
@@ -157,9 +161,12 @@ CREATE TABLE IF NOT EXISTS raw_events (
     type TEXT NOT NULL,
     sender TEXT NOT NULL,
     ts INTEGER NOT NULL,
-    content TEXT NOT NULL
+    content TEXT NOT NULL,
+    native_type TEXT,
+    native TEXT
 );
 CREATE INDEX IF NOT EXISTS raw_events_room ON raw_events (room_id);
+CREATE INDEX IF NOT EXISTS raw_events_event ON raw_events (event_id);
 
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5 (body, content='messages', content_rowid='id');
 CREATE TRIGGER IF NOT EXISTS messages_fts_insert AFTER INSERT ON messages BEGIN
