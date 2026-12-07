@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -291,4 +292,58 @@ func TestMessagingEvents(t *testing.T) {
 		return
 	}
 	t.Fatal("stream ended without a chat event")
+}
+
+func TestMessagingMarkUnread(t *testing.T) {
+	p, h := newProvider(t, messaging.GrantRead, messaging.GrantWrite)
+	ctx := context.Background()
+	h.Queue(bridgetest.TextMessage(bridgetest.DMKey(), "alice", "m1", "hi", time.UnixMilli(1_700_000_000_000)))
+	chatID := firstChat(t, p)
+	if err := p.MarkRead(ctx, chatID, ""); err != nil {
+		t.Fatal(err)
+	}
+	detail, err := p.Chat(ctx, chatID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !detail.Capabilities.MarkUnread || detail.MarkedUnread || detail.UnreadCount != 0 {
+		t.Fatalf("unexpected chat before marking: %+v", detail)
+	}
+
+	if err = p.MarkUnread(ctx, chatID, true); err != nil {
+		t.Fatal(err)
+	}
+	if detail, err = p.Chat(ctx, chatID); err != nil {
+		t.Fatal(err)
+	}
+	if !detail.MarkedUnread || detail.UnreadCount != 0 {
+		t.Fatalf("expected the chat marked unread, and no messages unread: %+v", detail)
+	}
+	waitForUnreadMarks(t, h, []bool{true})
+
+	// Reading the chat clears the mark, here and on the network.
+	if err = p.MarkRead(ctx, chatID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if detail, err = p.Chat(ctx, chatID); err != nil {
+		t.Fatal(err)
+	}
+	if detail.MarkedUnread {
+		t.Fatalf("expected reading to clear the mark: %+v", detail)
+	}
+	waitForUnreadMarks(t, h, []bool{true, false})
+}
+
+func waitForUnreadMarks(t *testing.T, h *bridgetest.Harness, want []bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		got := h.Net.UnreadMarks()
+		if slices.Equal(got, want) {
+			return
+		} else if time.Now().After(deadline) {
+			t.Fatalf("network got unread marks %v, want %v", got, want)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }

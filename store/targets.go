@@ -13,6 +13,8 @@ type ConversationTarget struct {
 	// The newest message the network knows about, for read receipts. Empty if there is none.
 	LatestEventID string
 	LatestSentAt  int64
+	// Whether the owner marked the conversation unread.
+	MarkedUnread bool
 }
 
 // ErrReadOnly is returned for conversations that only hold imported history.
@@ -26,7 +28,8 @@ func (s *Store) ConversationTarget(ctx context.Context, conversationID int64) (C
 // message (or the conversation's newest, if messageID is zero).
 func (s *Store) ReadTarget(ctx context.Context, conversationID, messageID int64) (ConversationTarget, error) {
 	var t ConversationTarget
-	err := s.db.QueryRowContext(ctx, "SELECT room_id FROM conversations WHERE id = ?", conversationID).Scan(&t.RoomID)
+	err := s.db.QueryRowContext(ctx, "SELECT room_id, marked_unread FROM conversations WHERE id = ?", conversationID).
+		Scan(&t.RoomID, &t.MarkedUnread)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNotFound
 	} else if err != nil {

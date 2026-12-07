@@ -50,6 +50,7 @@ func (s *Server) messagingRoutes() {
 	handle("GET chats/{id}/messages", s.svcMessages)
 	handle("POST chats/{id}/messages", s.svcSend)
 	handle("POST chats/{id}/read", s.svcRead)
+	handle("POST chats/{id}/unread", s.svcMarkUnread)
 	handle("POST chats/{id}/typing", s.svcTyping)
 	handle("POST chats/{id}/history", s.svcLoadOlder)
 	handle("GET messages", s.svcRecent)

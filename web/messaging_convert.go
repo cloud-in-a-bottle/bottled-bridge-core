@@ -235,6 +235,7 @@ func (s *Server) svcCapabilities(ctx context.Context, conversationID int64) (mes
 
 func (s *Server) withAppCapabilities(caps messaging.Capabilities) messaging.Capabilities {
 	caps.LoadOlder = s.branding.OnDemandHistory
+	caps.MarkUnread = true
 	caps.DeliveryReceipts = s.messaging.DeliveryReceipts
 	caps.StartChat = []string{"address"}
 	if s.messaging.StartsChatsByPhone {

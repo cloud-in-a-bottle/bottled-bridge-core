@@ -124,8 +124,12 @@ export function attachmentNode({ url, kind, contentType, filename, size, width, 
   const type = contentType || "";
   let media;
   if (kind === "image" || kind === "sticker" || (type.startsWith("image/") && kind !== "file")) {
-    media = el("a", { href: url, target: "_blank", rel: "noopener" },
-      el("img", { src: url, loading: "lazy", alt: filename || "image", width: width || null, height: height || null }));
+    // With its size known, app.css scales it to fit and keeps its space while it loads.
+    const sized = width > 0 && height > 0;
+    media = el("a", { href: url, target: "_blank", rel: "noopener" }, el("img", {
+      src: url, loading: "lazy", alt: filename || "image",
+      class: sized ? "sized" : null, style: sized ? `--w:${width};--h:${height}` : null,
+    }));
   } else if (kind === "video" || type.startsWith("video/")) {
     media = el("video", { src: url, controls: true, preload: "metadata" });
   } else if (kind === "audio" || kind === "voice" || type.startsWith("audio/")) {
