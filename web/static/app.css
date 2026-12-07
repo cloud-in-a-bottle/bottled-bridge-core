@@ -161,7 +161,15 @@ label.check input { width: auto; }
   opacity: .85; font-size: 13px; cursor: pointer; border-radius: 4px; background: rgba(127,127,127,.15);
 }
 .bubble .quote strong { display: block; }
-.bubble img, .bubble video { max-width: min(320px, 100%); max-height: 360px; border-radius: 12px; display: block; margin: 2px 0; }
+.bubble img, .bubble video {
+  --max-w: 320px; --max-h: 360px;
+  width: auto; height: auto; max-width: min(var(--max-w), 100%); max-height: var(--max-h);
+  border-radius: 12px; display: block; margin: 2px 0;
+}
+/* an image whose size the network gave: as big as fits, before it has loaded too */
+.bubble img.sized {
+  width: min(var(--max-w), var(--max-h) * var(--w) / var(--h), 1px * var(--w)); aspect-ratio: var(--w) / var(--h);
+}
 .bubble audio { max-width: 260px; display: block; }
 .bubble .file { display: block; padding: 4px 0; }
 .bubble .missing { font-size: 13px; opacity: .75; font-style: italic; }
@@ -178,7 +186,7 @@ label.check input { width: auto; }
 .view-once-viewer { cursor: zoom-out; }
 .view-once-viewer :is(img, video) { max-width: 100%; max-height: 90vh; border-radius: 8px; }
 .bubble.sticker { background: none; padding: 0; }
-.bubble.sticker img { max-width: 140px; max-height: 140px; }
+.bubble.sticker img { --max-w: 140px; --max-h: 140px; }
 .link-preview {
   display: block; border-radius: 10px; background: rgba(127,127,127,.15); padding: 6px 8px; margin: 6px 0 2px;
   text-decoration: none; color: inherit; max-width: 320px;
