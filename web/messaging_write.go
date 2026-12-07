@@ -435,6 +435,30 @@ func (s *Server) svcRead(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *Server) svcMarkUnread(w http.ResponseWriter, r *http.Request) {
+	id, err := svcPathID(r)
+	var req struct {
+		Unread *bool `json:"unread"`
+	}
+	if err == nil {
+		err = ReadJSON(r, &req)
+	}
+	if err == nil && req.Unread == nil {
+		err = BadRequest("unread is required")
+	}
+	if err == nil {
+		err = s.requireLogin(r.Context())
+	}
+	if err == nil {
+		err = s.svc.SetMarkedUnread(r.Context(), id, *req.Unread)
+	}
+	if err != nil {
+		s.svcFail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) svcTyping(w http.ResponseWriter, r *http.Request) {
 	id, err := svcPathID(r)
 	var req struct {

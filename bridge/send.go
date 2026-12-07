@@ -332,6 +332,12 @@ func (s *Service) MarkReadUpTo(ctx context.Context, conversationID, messageID in
 	} else if err != nil {
 		return err
 	}
+	if target.MarkedUnread {
+		// Reading the chat clears the mark (SetLastRead does, below, or SetMarkedUnread when there's nothing to read).
+		if err = s.SetMarkedUnread(ctx, conversationID, false); err != nil {
+			return err
+		}
+	}
 	if target.LatestEventID == "" {
 		return nil
 	}
@@ -356,6 +362,40 @@ func (s *Service) MarkReadUpTo(ctx context.Context, conversationID, messageID in
 		}
 	}()
 	return nil
+}
+
+// SetMarkedUnread marks the conversation unread, or clears the mark. Connectors that have the same mark on the network
+// (MarkedUnreadHandlingNetworkAPI, eg WhatsApp's) get it too; for the rest it stays here.
+func (s *Service) SetMarkedUnread(ctx context.Context, conversationID int64, unread bool) error {
+	target, err := s.store.ConversationTarget(ctx, conversationID)
+	readOnly := errors.Is(err, store.ErrReadOnly)
+	if err != nil && !readOnly {
+		return err
+	}
+	if err = s.applyLocally(ctx, func(tx *store.Tx) error {
+		return tx.SetConversationMarkedUnread(conversationID, unread)
+	}); err != nil {
+		return err
+	}
+	if readOnly || !s.networkMarksUnread(ctx) {
+		return nil
+	}
+	evt := s.newEvent(id.RoomID(target.RoomID), event.AccountDataMarkedUnread, &event.MarkedUnreadEventContent{Unread: unread})
+	go func() {
+		if err := s.queue(evt); err != nil {
+			s.log.Warn().Err(err).Msg("Failed to send unread mark")
+		}
+	}()
+	return nil
+}
+
+func (s *Service) networkMarksUnread(ctx context.Context) bool {
+	login := s.CurrentLogin(ctx)
+	if login == nil {
+		return false
+	}
+	_, ok := login.Client.(bridgev2.MarkedUnreadHandlingNetworkAPI)
+	return ok
 }
 
 func (s *Service) SetTyping(ctx context.Context, conversationID int64, typing bool) error {

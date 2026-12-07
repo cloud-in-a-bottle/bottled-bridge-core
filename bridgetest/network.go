@@ -28,6 +28,8 @@ type FakeNetwork struct {
 	older   map[networkid.PortalID][][]*bridgev2.BackfillMessage
 	// How chats were started (see ChatsStarted).
 	chatsStarted []string
+	// Unread marks the network was given, in order.
+	unreadMarks []bool
 }
 
 func NewFakeNetwork() *FakeNetwork {
@@ -70,6 +72,13 @@ func (n *FakeNetwork) Edits() []*bridgev2.MatrixEdit {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return append([]*bridgev2.MatrixEdit(nil), n.edits...)
+}
+
+// UnreadMarks lists the unread marks the network was given, in order (true marks a chat unread, false clears it).
+func (n *FakeNetwork) UnreadMarks() []bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]bool(nil), n.unreadMarks...)
 }
 
 // Viewed lists the view-once messages the owner opened.
@@ -136,10 +145,11 @@ type fakeClient struct {
 }
 
 var (
-	_ bridgev2.BackfillingNetworkAPI       = (*fakeClient)(nil)
-	_ bridgev2.RedactionHandlingNetworkAPI = (*fakeClient)(nil)
-	_ bridgev2.GhostDMCreatingNetworkAPI   = (*fakeClient)(nil)
-	_ bridgev2.IdentifierValidatingNetwork = (*FakeNetwork)(nil)
+	_ bridgev2.BackfillingNetworkAPI          = (*fakeClient)(nil)
+	_ bridgev2.RedactionHandlingNetworkAPI    = (*fakeClient)(nil)
+	_ bridgev2.GhostDMCreatingNetworkAPI      = (*fakeClient)(nil)
+	_ bridgev2.MarkedUnreadHandlingNetworkAPI = (*fakeClient)(nil)
+	_ bridgev2.IdentifierValidatingNetwork    = (*FakeNetwork)(nil)
 )
 
 // ValidateUserID accepts the fake network's users, so the bridge can start chats with them directly.
@@ -243,6 +253,13 @@ func (c *fakeClient) HandleMatrixViewLimitedMedia(_ context.Context, msg *bridge
 	c.n.mu.Lock()
 	defer c.n.mu.Unlock()
 	c.n.viewed = append(c.n.viewed, msg.Message.ID)
+	return nil
+}
+
+func (c *fakeClient) HandleMarkedUnread(_ context.Context, msg *bridgev2.MatrixMarkedUnread) error {
+	c.n.mu.Lock()
+	defer c.n.mu.Unlock()
+	c.n.unreadMarks = append(c.n.unreadMarks, msg.Content.Unread)
 	return nil
 }
 
