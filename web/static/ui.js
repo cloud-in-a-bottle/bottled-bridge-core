@@ -122,16 +122,15 @@ export function richText(html) {
 // An attachment that's there to show. kind is one of image, sticker, video, audio, voice or file.
 export function attachmentNode({ url, kind, contentType, filename, size, width, height, caption }) {
   const type = contentType || "";
+  // With its size known, app.css scales an image or video to fit and keeps its space while it loads.
+  const sized = width > 0 && height > 0;
+  const sizing = { class: sized ? "sized" : null, style: sized ? `--w:${width};--h:${height}` : null };
   let media;
   if (kind === "image" || kind === "sticker" || (type.startsWith("image/") && kind !== "file")) {
-    // With its size known, app.css scales it to fit and keeps its space while it loads.
-    const sized = width > 0 && height > 0;
-    media = el("a", { href: url, target: "_blank", rel: "noopener" }, el("img", {
-      src: url, loading: "lazy", alt: filename || "image",
-      class: sized ? "sized" : null, style: sized ? `--w:${width};--h:${height}` : null,
-    }));
+    media = el("a", { href: url, target: "_blank", rel: "noopener" },
+      el("img", { src: url, loading: "lazy", alt: filename || "image", ...sizing }));
   } else if (kind === "video" || type.startsWith("video/")) {
-    media = el("video", { src: url, controls: true, preload: "metadata" });
+    media = el("video", { src: url, controls: true, preload: "metadata", ...sizing });
   } else if (kind === "audio" || kind === "voice" || type.startsWith("audio/")) {
     media = el("audio", { src: url, controls: true, preload: "metadata" });
   } else {
