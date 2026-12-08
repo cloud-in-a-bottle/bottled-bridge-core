@@ -3,6 +3,7 @@ package bridge_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -72,5 +73,33 @@ func TestAbandonedWaitEndsLogin(t *testing.T) {
 	}
 	if step := h.Svc.LoginStep(); step != nil {
 		t.Fatalf("expected no login in progress, got %+v", step)
+	}
+}
+
+// Connectors rename the login from their own goroutines (eg when the profile syncs) while the web UI reads the
+// account: the name shown is the one last saved, and reading it doesn't race the rename (run with -race).
+func TestAccountNameWhileTheConnectorRenames(t *testing.T) {
+	h := bridgetest.New(t)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := range 50 {
+			h.Login.RemoteName = fmt.Sprintf("Name %d", i)
+			if err := h.Login.Save(h.Ctx); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+	}()
+	for {
+		select {
+		case <-done:
+			if name := h.Svc.Account(h.Ctx).Name; name != "Name 49" {
+				t.Fatalf("account name after the renames: %q", name)
+			}
+			return
+		default:
+			h.Svc.Account(h.Ctx)
+		}
 	}
 }
