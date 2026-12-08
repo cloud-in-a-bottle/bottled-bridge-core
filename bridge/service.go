@@ -169,16 +169,34 @@ func (s *Service) AddLogin(ctx context.Context, login *bridgev2.UserLogin) error
 }
 
 func (s *Service) recordSelf(ctx context.Context, login *bridgev2.UserLogin) error {
-	_, err := s.store.Tx(ctx, func(tx *store.Tx) error {
+	name, err := s.savedName(ctx, login)
+	if err != nil {
+		return err
+	}
+	_, err = s.store.Tx(ctx, func(tx *store.Tx) error {
 		if err := tx.SetSelf(string(login.ID)); err != nil {
 			return err
 		}
-		if login.RemoteName != "" {
-			return tx.SetPersonName(string(login.ID), login.RemoteName)
+		if name != "" {
+			return tx.SetPersonName(string(login.ID), name)
 		}
 		return nil
 	})
 	return err
+}
+
+// savedName is the account's name as the login last saved it. Connectors change a login's RemoteName from their own
+// goroutines (eg when the account's profile syncs) and nothing guards the field, so it's read from the database rather
+// than from the login everyone shares.
+func (s *Service) savedName(ctx context.Context, login *bridgev2.UserLogin) (string, error) {
+	saved, err := s.br.DB.UserLogin.GetByID(ctx, login.ID)
+	if err != nil {
+		return "", fmt.Errorf("reading the login: %w", err)
+	} else if saved == nil {
+		// Deleted meanwhile (logged out).
+		return "", nil
+	}
+	return saved.RemoteName, nil
 }
 
 // Account is the logged-in account and its connection state.
@@ -199,11 +217,15 @@ func (s *Service) Account(ctx context.Context) Account {
 	if login == nil {
 		return Account{State: "LOGGED_OUT"}
 	}
+	name, err := s.savedName(ctx, login)
+	if err != nil {
+		s.log.Err(err).Msg("Failed to read the account's name")
+	}
 	st := s.mx.BridgeStatus()
 	return Account{
 		LoggedIn:     true,
 		RemoteID:     string(login.ID),
-		Name:         login.RemoteName,
+		Name:         name,
 		State:        string(st.StateEvent),
 		StateError:   string(st.Error),
 		StateMessage: st.Message,
